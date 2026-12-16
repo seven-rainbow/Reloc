@@ -1,0 +1,57 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up XcodeGen
+        run: brew install xcodegen
+      - name: Record toolchain and source
+        run: |
+          git rev-parse HEAD
+          xcodebuild -version
+          xcodegen --version
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build for iPhone and iPad
+        run: |
+          set -o pipefail
+          xcodebuild build -project Reloc.xcodeproj -scheme Reloc -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+      - name: Package and verify IPA
+        run: |
+          mkdir -p build/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/Reloc.app build/Payload/Reloc.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Payload/Reloc.app/Info.plist
+          test -f build/Payload/Reloc.app/Reloc
+          file build/Payload/Reloc.app/Reloc
+          printf '%s\n' 'Unsigned IPA: requires your own signing before installation.' 'MFi-v3 credentials are not included; accessory location requires valid credentials.' > build/BUILD-NOTES.txt
+          cd build
+          zip -qr Reloc-1.0.7-unsigned.ipa Payload
+          unzip -t Reloc-1.0.7-unsigned.ipa
+          shasum -a 256 Reloc-1.0.7-unsigned.ipa > SHA256SUMS.txt
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-1.0.7-unsigned
+          path: |
+            build/Reloc-1.0.7-unsigned.ipa
+            build/SHA256SUMS.txt
+            build/BUILD-NOTES.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
