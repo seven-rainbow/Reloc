@@ -13,7 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -fL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip' | shasum -a 256 -c -
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-release
+          mkdir -p "$RUNNER_TEMP/xcodegen-tools"
+          bash /tmp/xcodegen-release/xcodegen/install.sh "$RUNNER_TEMP/xcodegen-tools"
+          echo "$RUNNER_TEMP/xcodegen-tools/bin" >> "$GITHUB_PATH"
       - name: Record toolchain and source
         run: |
           git rev-parse HEAD
